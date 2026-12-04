@@ -25,6 +25,7 @@
     <rule ref="PSR1.Methods.CamelCapsMethodName">
         <exclude-pattern>src/Cli/*</exclude-pattern>
         <exclude-pattern>tests/stubs/*</exclude-pattern>
+        <exclude-pattern>tests/Integration/MysqlWpdb.php</exclude-pattern>
     </rule>
     <rule ref="Squiz.Classes.ValidClassName">
         <exclude-pattern>tests/stubs/*</exclude-pattern>

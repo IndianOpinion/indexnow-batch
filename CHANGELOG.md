@@ -6,6 +6,13 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Integration suite in `tests/Integration` that runs the SQL repository
+  and the flush lock against a real MySQL or MariaDB server, and skips
+  without one: `composer test:integration`, set up as CONTRIBUTING.md
+  describes (#6).
+
 ## [0.1.0] - 2026-11-14
 
 ### Added
