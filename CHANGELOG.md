@@ -6,6 +6,11 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- README: the Composer install now adds the GitHub repository as a `vcs`
+  repository first, because the package is not on Packagist yet (#8).
+
 ## [0.1.0] - 2026-11-14
 
 ### Added

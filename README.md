@@ -12,11 +12,14 @@ Requirements: PHP 8.1 or later, WordPress 6.4 or later. No runtime dependencies.
 
 **Without Composer.** Download a release, unzip it to `wp-content/plugins/indexnow-batch/`, and activate it under Plugins. The plugin carries its own autoloader.
 
-**With Composer** (for example with a `composer/installers` setup):
+**With Composer** (for example with a `composer/installers` setup). The package is not on Packagist yet; the listing is pending. Until it is, add the GitHub repository as a VCS repository first:
 
 ```sh
+composer config repositories.indexnow-batch vcs https://github.com/IndianOpinion/indexnow-batch
 composer require indianopinion/indexnow-batch
 ```
+
+Composer reads the repository through the GitHub API. Without a GitHub token the API allows 60 requests an hour per address; if it runs out, Composer falls back to an SSH clone and fails without an SSH key. Set a token with `composer config --global github-oauth.github.com <token>` if that happens. The package type is `wordpress-plugin`: with `composer/installers` it lands in your plugins directory, without it in `vendor/`. Once the Packagist listing is live, the `repositories` line is no longer needed.
 
 **As a must-use plugin.** Put the plugin directory at `wp-content/mu-plugins/indexnow-batch/` and copy [`examples/mu-loader.php`](examples/mu-loader.php) to `wp-content/mu-plugins/indexnow-batch-loader.php`:
 
