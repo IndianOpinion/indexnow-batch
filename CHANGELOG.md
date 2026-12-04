@@ -6,6 +6,15 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Multisite: queue rows of a deleted site no longer stay behind when the
+  plugin was active on that site alone. The `wp_uninitialize_site` handler
+  from 0.1.0 only runs when the plugin is loaded in the deleting request,
+  which runs as the main site; the scheduled run of any site where the
+  plugin is active now also drops the rows of sites that no longer exist
+  (#5).
+
 ## [0.1.0] - 2026-11-14
 
 ### Added

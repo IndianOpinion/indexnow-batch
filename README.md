@@ -166,7 +166,7 @@ The dynamic key file needs `.txt` requests to reach PHP when no such file exists
 
 **Can I run the flush from the system crontab?** Yes. `wp indexnow flush` runs the same code as WP-Cron and shares its lock.
 
-**Multisite?** Each site has its own key, key file, host, queue rows and schedule; the queue table is shared and carries a site column. Network activation sets up every site; new sites are set up on creation. Mapped domains get their own key file because each site serves its own home URL.
+**Multisite?** Each site has its own key, key file, host, queue rows and schedule; the queue table is shared and carries a site column. Network activation sets up every site; new sites are set up on creation. Mapped domains get their own key file because each site serves its own home URL. When a site is deleted, its rows go at once if the plugin is loaded in that request (network active, must-use, or active on the main site); if it was active on the deleted site alone, the next scheduled run on any other site where it is active removes them, and uninstall drops the table in any case.
 
 **What does uninstall remove?** The table, every `indexnow_batch_` option on every site, the schedule, and a physical key file only if the plugin wrote it and it still holds the key. It never touches your log file. Deactivation removes only the schedule.
 

@@ -91,12 +91,42 @@ final class Installer
 
     /**
      * wp_uninitialize_site: drops that site's rows from the shared table.
+     *
+     * This only runs when the plugin is loaded in the request that deletes
+     * the site: network active, a must-use install, or active on the site
+     * the request runs as (the main site, for the network admin). A plugin
+     * active on the deleted subsite alone is not loaded there, so
+     * pruneDeletedSites() catches those rows later.
      */
     public function onDeleteSite(\WP_Site $site): void
     {
         if ($this->plugin->schemaReady()) {
             $this->plugin->repo()->deleteSite((int) $site->blog_id);
         }
+    }
+
+    /**
+     * Drops the rows of every site that no longer exists in the network.
+     * Runs from the scheduled flush of any site where the plugin is active.
+     * A deactivated or archived site still exists and keeps its rows.
+     *
+     * @return int Rows removed.
+     */
+    public function pruneDeletedSites(): int
+    {
+        if (!is_multisite() || !$this->plugin->schemaReady()) {
+            return 0;
+        }
+        $removed = 0;
+        foreach ($this->plugin->repo()->siteIds() as $siteId) {
+            if (get_site($siteId) === null) {
+                $count = $this->plugin->repo()->deleteSite($siteId);
+                $removed += $count;
+                $this->plugin->logger()->debug(sprintf('removed %d queue rows of deleted site %d', $count, $siteId));
+            }
+        }
+
+        return $removed;
     }
 
     private function forEachSite(bool $networkWide, callable $work): void

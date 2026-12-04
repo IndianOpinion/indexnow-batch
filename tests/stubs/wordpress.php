@@ -702,6 +702,13 @@ function get_sites(array $args = []): array
     return WpStubs::$sites;
 }
 
+function get_site(mixed $site = null): ?WP_Site
+{
+    $id = $site instanceof WP_Site ? $site->blog_id : (int) ($site ?? WpStubs::$blogId);
+
+    return in_array($id, WpStubs::$sites, true) ? new WP_Site($id) : null;
+}
+
 function switch_to_blog(int $id): bool
 {
     WpStubs::$blogStack[] = WpStubs::$blogId;

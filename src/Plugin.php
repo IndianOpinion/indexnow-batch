@@ -168,6 +168,12 @@ final class Plugin
 
     public function onCron(): void
     {
+        try {
+            $this->installer()->pruneDeletedSites();
+        } catch (\Throwable $e) {
+            // Housekeeping only: never let it stop the flush.
+            $this->logger()->error('pruning rows of deleted sites failed: ' . $e->getMessage());
+        }
         $this->flush([]);
     }
 
