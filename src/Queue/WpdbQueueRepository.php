@@ -383,6 +383,14 @@ final class WpdbQueueRepository implements QueueRepository
         ));
     }
 
+    public function siteIds(): array
+    {
+        // site_id leads two indexes, so this reads the index, not the rows.
+        $ids = $this->db->get_col("SELECT DISTINCT site_id FROM {$this->table}");
+
+        return array_values(array_map('intval', $ids));
+    }
+
     /**
      * @param list<int> $ids
      */

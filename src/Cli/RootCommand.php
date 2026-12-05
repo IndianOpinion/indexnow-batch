@@ -91,6 +91,11 @@ final class RootCommand
         if (isset($assoc['limit'])) {
             $runArgs['limit'] = Output::limit($assoc, 1000, 10000);
         }
+        if (!$dry) {
+            // The same housekeeping as the WP-Cron run, for sites that flush
+            // from the system crontab with WP-Cron off.
+            $this->plugin->pruneDeletedSites();
+        }
         $result = $this->plugin->flush($runArgs);
         $record = $result->record;
 
