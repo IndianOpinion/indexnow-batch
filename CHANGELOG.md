@@ -29,6 +29,7 @@ project follows [Semantic Versioning](https://semver.org/).
   put the plugin in the site's plugins folder rather than `vendor/`:
   allowing and requiring `composer/installers`, and `installer-paths` when
   `composer.json` is not in the WordPress root (#8).
+- `docs/PRD.md` describes the shipped behaviour: retry groups and the `failed` state for 400 and 422, the shared multisite table with `site_id`, the archive and key file directory filters, the self-check's caching and redirect rules, the extra run record fields and outcomes, the raw URLs a pause does not hold, the dry run's run record, the log size and pause settings, and the enqueue read in the performance budget.
 
 ### Changed
 
