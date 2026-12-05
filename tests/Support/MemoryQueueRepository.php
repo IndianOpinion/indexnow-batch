@@ -18,6 +18,8 @@ class MemoryQueueRepository implements QueueRepository
     public array $rows = [];
     public int $writes = 0;
     public bool $failNext = false;
+    /** @var array<int, int> Rows other sites of the network hold: site id => count. */
+    public array $otherSites = [];
     private int $nextId = 1;
 
     public function add(string $url, ?int $postId, int $queuedAt, string $state = QueueRow::PENDING, ?int $sentAt = null): QueueRow
@@ -293,9 +295,26 @@ class MemoryQueueRepository implements QueueRepository
 
     public function deleteSite(int $siteId): int
     {
+        if ($siteId !== get_current_blog_id()) {
+            $n = $this->otherSites[$siteId] ?? 0;
+            unset($this->otherSites[$siteId]);
+
+            return $n;
+        }
         $n = count($this->rows);
         $this->rows = [];
 
         return $n;
+    }
+
+    public function siteIds(): array
+    {
+        $ids = array_keys($this->otherSites);
+        if ($this->rows !== []) {
+            $ids[] = get_current_blog_id();
+        }
+        sort($ids);
+
+        return $ids;
     }
 }

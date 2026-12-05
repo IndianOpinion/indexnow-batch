@@ -118,7 +118,18 @@ key, schedule and key file are per site, so a mapped domain serves its
 own key under its own home URL. Network activation installs every site;
 `wp_initialize_site` installs new ones when the plugin is network active
 (must-use installs get it on the site's first `init`);
-`wp_uninitialize_site` deletes that site's rows. Uninstall cleans every
+`wp_uninitialize_site` deletes that site's rows. That hook only reaches
+the plugin when it is loaded in the deleting request, which runs as the
+main site: network active, must-use, or active on the main site. When it
+was active on the deleted subsite alone, any site where it is active
+drops the rows of every site id the network no longer has: on its WP-Cron
+run or a non-dry `wp indexnow flush`, at most once a day per site, and at
+once on activation. The prune reads `SELECT DISTINCT site_id` and looks
+every id up in one `get_sites()` call (multisite only). It deletes nothing
+when that lookup reports a database error or leaves out the running site,
+so a failed read never empties a live site's queue. If no site runs the
+plugin any more and it is never activated again, the rows stay until
+uninstall. Uninstall cleans every
 site and then drops the shared table. This overrides the PRD's "each site
 has its own table" in section 10.
 
@@ -242,8 +253,11 @@ services against `tests/Support/MemoryQueueRepository`, an in-memory
 repository with the same semantics as the SQL one (including the unique
 key). `WpdbRepositoryTest` checks the SQL the real repository issues, and
 `LifecycleTest` runs `WpdbLockStore` against the fake `wpdb`'s options
-table emulation. Neither replaces a run against a real MySQL; an
-integration suite against `wp-env` is a candidate for 0.2.
+table emulation. `tests/Integration` runs the SQL repository and the lock
+against a real MySQL or MariaDB server through a small `mysqli` stand-in
+for `$wpdb` (affected-row counts and SQL modes as wpdb has them); it skips
+without a server, and CONTRIBUTING.md shows how to start one. A run
+against a full WordPress (`wp-env`) is still a candidate for later.
 
 Each acceptance test from PRD section 12 is named after its number
 (`testT21...`).

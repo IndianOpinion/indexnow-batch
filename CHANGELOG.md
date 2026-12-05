@@ -6,9 +6,35 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Integration suite in `tests/Integration` that runs the SQL repository
+  and the flush lock against a real MySQL or MariaDB server, and skips
+  without one: `composer test:integration`, set up as CONTRIBUTING.md
+  describes (#6).
+
 ### Fixed
 
+- Multisite: queue rows of a deleted site are now removed when the plugin
+  was not loaded in the deleting request (active on that subsite but not
+  network active, must-use or active on the main site). Any site where the
+  plugin is active drops the rows of sites that no longer exist on its
+  WP-Cron run or a `wp indexnow flush`, at most once a day, and at once
+  when the plugin is activated. A failed site lookup never deletes rows.
+  If the deleted site was the only one running the plugin and it is never
+  activated again, the rows stay until uninstall (#5).
+- README: the Composer install now works while the Packagist listing is
+  pending. It adds the GitHub repository as a `vcs` source with
+  `"no-api": true`, so no GitHub token is needed, and gives the steps that
+  put the plugin in the site's plugins folder rather than `vendor/`:
+  allowing and requiring `composer/installers`, and `installer-paths` when
+  `composer.json` is not in the WordPress root (#8).
 - `docs/PRD.md` describes the shipped behaviour: retry groups and the `failed` state for 400 and 422, the shared multisite table with `site_id`, the archive and key file directory filters, the self-check's caching and redirect rules, the extra run record fields and outcomes, the raw URLs a pause does not hold, the dry run's run record, the log size and pause settings, and the enqueue read in the performance budget.
+
+### Changed
+
+- `QueueRepository` has a new method, `siteIds()`. A custom implementation
+  passed to `Plugin::useRepository()` must add it.
 
 ## [0.1.0] - 2026-11-14
 
