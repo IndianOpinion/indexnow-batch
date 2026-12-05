@@ -1,6 +1,8 @@
 # indexnow-batch: product requirements
 
-Status: draft for review. Version target: 0.1.0.
+Status: shipped in 0.1.0. Revised on 5 December 2026 to match the shipped
+behaviour, including the rulings and builder decisions recorded in
+`docs/ARCHITECTURE.md`.
 
 This document is the whole specification. A builder who has never seen the
 code it came from should be able to build, test and ship the plugin from it.
@@ -101,24 +103,32 @@ noindexed; only a send-time re-check kept them from going out.
    protocol's key rule (8 to 128 characters, only `a-z`, `A-Z`, `0-9` and
    `-`) is rejected: the plugin logs a configuration error and does not
    submit until it is fixed (fail closed, because every request with a bad
-   key is refused).
+   key is refused): the flush records `key_unverified` and the key file is
+   not served. The `indexnow_batch_settings` filter can supply the key the
+   same way.
 3. Rotation (CLI or status page) generates a new key, stores it, clears the
    cached verification result, and logs the change. The old key file stops
-   being served at once.
+   being served at once. While the key comes from code (rule 2), rotation
+   refuses with a message that says to change the constant.
 
 ### 4.2 Key file and its verification
 
 4. The key file is served at `{home}/{key}.txt`, where `{home}` is the
    site's home URL. The response is status 200, `Content-Type:
    text/plain; charset=utf-8`, body exactly the key with no trailing
-   newline, and `Cache-Control: public, max-age=300` so an edge cache does
-   not keep a rotated key for long.
+   newline, `Cache-Control: public, max-age=300` so an edge cache does
+   not keep a rotated key for long, `Content-Length`, and `X-Robots-Tag:
+   noindex` so the file itself is not indexed. Only `GET` and `HEAD` are
+   answered (`HEAD` without the body).
 5. The request is matched early (before the main query runs) by comparing
    the request path with the current key. No rewrite rule is used, so no
    rewrite flush is needed and the file works the moment the plugin loads.
 6. Only the exact current key path is answered. A request for any other
    `{32 hex}.txt`, or for a previous key, falls through to WordPress and
-   gets its normal 404. The comparison is constant time.
+   gets its normal 404. A cheap pattern test on the path (8 to 128 key
+   characters then `.txt`, under the home path) runs before the key is
+   read, so ordinary page views cost nothing; the full comparison is
+   constant time.
 7. When the home URL has a path (WordPress in a subdirectory, for example
    `https://example.com/blog/`), the key file is served at
    `https://example.com/blog/{key}.txt` and `keyLocation` in every
@@ -128,21 +138,28 @@ noindexed; only a send-time re-check kept them from going out.
    file into the directory that serves the home URL, for hosts whose web
    server answers `.txt` requests itself and never reaches PHP. The plugin
    records that it wrote the file, rewrites it on rotation, and removes it
-   on uninstall. It never overwrites a file it did not write.
+   on uninstall. It never overwrites a file it did not write. The
+   `indexnow_batch_key_file_directory` filter changes the directory
+   (default: the WordPress home path).
 9. Verification. Before the first submission, after a rotation, after a
    403 response, and on demand, the plugin fetches its own key URL with a
    short timeout and checks: status 200, body equal to the key after
-   trimming whitespace, no redirect to a different host. The result and
-   the time are cached for 24 hours.
-   - Body wrong, 404, or redirect off host: the key is **unverified**. The
-     flush holds (fail closed) and logs `key_unverified`, because the
+   trimming whitespace, no redirect to a different host. One redirect on
+   the same host is followed; a second one counts as unverified.
+   - Body wrong, any 4xx, or redirect off host: the key is **unverified**.
+     The flush holds (fail closed) and logs `key_unverified`, because the
      engines would refuse every batch and repeated bad submissions can
-     count against the site.
+     count against the site. An unverified result is shown on the status
+     page but not cached: every run checks again, so a fixed key file is
+     picked up at once.
    - Transport failure (the host blocks loopback requests, DNS inside a
-     container, a self-signed certificate on staging): the result is
-     **unknown**. The flush proceeds (fail open) and logs a warning once a
-     day, because many healthy hosts cannot call themselves and the
-     engines' own check is the real one.
+     container, a self-signed certificate on staging) or a 5xx from the
+     site itself: the result is **unknown**. The flush proceeds (fail
+     open) and logs a warning once a day, because many healthy hosts cannot
+     call themselves and the engines' own check is the real one.
+   - **Verified** and **unknown** are cached for 24 hours, tied to the key
+     and the key URL, so a rotation or a home URL change starts a new
+     check.
 
 ### 4.3 What enters the queue
 
@@ -179,7 +196,11 @@ noindexed; only a send-time re-check kept them from going out.
     redirects and state written after the publish hook ran (for example a
     language or noindex marker another plugin sets a moment later).
 18. Nothing at enqueue makes an HTTP request, reads remote data, or writes
-    more than one row.
+    more than one row. The one exception is opt-in: when the
+    `indexnow_batch_include_archives` filter returns true, or
+    `indexnow_batch_related_urls` adds URLs, those URLs are queued with the
+    post as raw URL rows, through the URL rules and the filter (section 13,
+    Q4).
 
 ### 4.4 URL rules (enqueue and flush)
 
@@ -187,8 +208,10 @@ noindexed; only a send-time re-check kept them from going out.
     fragment, is at most 2,048 bytes, and its host equals the home URL's
     host (case-insensitive, `www.` is not stripped: `example.com` and
     `www.example.com` are different hosts to the protocol). If the home URL
-    has a path, the URL must start with it. Anything else is dropped and
-    counted as `foreign`.
+    has a path, the URL must start with it. The port must match the home
+    URL's (a missing port counts as the scheme's default), and a URL with
+    a user name or password, a space or a control character is refused.
+    Anything else is dropped and counted as `foreign`.
 20. De-duplication key: the URL with a lowercase scheme and host, the
     fragment removed, and percent-encoding normalised to uppercase hex.
     The path is otherwise kept exactly (slugs in non-Latin scripts are
@@ -223,33 +246,48 @@ noindexed; only a send-time re-check kept them from going out.
       whole batch in one query each); drop it if it no longer exists, is
       not `publish`, has a password, its type is no longer allowed, or its
       permalink now fails rule 19;
-    - recompute the permalink and re-apply rules 19 to 21 to it;
+    - recompute the permalink and re-apply rules 19 to 21 to it. Rule 21
+      at flush does not drop: a row whose URL was sent within the
+      interval (for example a slug changed into a recently sent URL) gets
+      a not-before time and is counted as `deferred`. Two rows that
+      recompute to the same URL in one batch keep one, and the other is
+      dropped as `duplicate`;
     - call the site filter with context `flush` (rule 15 applies to
       exceptions);
     - then the bulk filter once over the surviving list (section 5.2).
     Dropped rows are removed and counted by reason in the run record.
 27. Raw URL rows (no post ID) are resolved with `url_to_postid`. If that
     finds a post, the post checks apply. If it finds none, only the URL
-    rules and the filter apply. A URL that resolves ambiguously is
-    dropped, which is the safe direction to be wrong in: the cost is one
+    rules and the filter apply. A URL that resolves ambiguously (to a post
+    whose own permalink is a different URL) is dropped as `ambiguous`,
+    which is the safe direction to be wrong in: the cost is one
     URL not announced, and IndexNow is an accelerator, not the only route
     to the index.
 28. If nothing survives, the run logs `nothing_submittable` and the
     dropped rows are gone. The run does not spin on them again.
 29. Batch. One request carries at most the batch size (default 1,000,
     hard maximum 10,000, the protocol limit) and the JSON body must stay
-    under 10 MB; the builder trims the batch if a pathological set of long
-    URLs would exceed it. A run sends at most the configured number of
-    batches (default 3), so one run cannot monopolise a cron worker.
+    under 10 MB: URLs are trimmed from the end of the batch until it fits,
+    and the trimmed rows stay pending for the next request. A run sends at
+    most the configured number of batches (default 3), so one run cannot
+    monopolise a cron worker. Retry groups from rule 35 go first, each as
+    its own request, and count towards that number.
 30. Request. `POST` to the endpoint (default
     `https://api.indexnow.org/indexnow`), `Content-Type: application/json;
     charset=utf-8`, timeout 20 seconds, body:
     `{"host": <home host>, "key": <key>, "keyLocation": <key file URL>,
     "urlList": [<urls>]}`. All URLs in one batch share the host by rule 19.
+    The `User-Agent` is `indexnow-batch/<version>
+    (+https://github.com/IndianOpinion/indexnow-batch)`, on submissions and
+    on the self-check. TLS verification stays on and redirects are not
+    followed, even if `indexnow_batch_request_args` says otherwise.
 31. Bulk import pause. A public function (and `wp indexnow pause`) sets a
-    flag that suppresses enqueue (rule 13) until resumed or until it
-    expires (default 1 hour), so a migration of 50,000 old posts does not
-    flood the queue. Resuming does not back-fill.
+    flag that suppresses post enqueue (rule 13: the publish hooks and
+    `indexnow_batch_queue_post`) until resumed or until it expires (default
+    1 hour, the pause setting), so a migration of 50,000 old posts does not
+    flood the queue. Raw URLs from `indexnow_batch_queue_url` or `wp
+    indexnow queue add` are explicit operator intent and are not paused.
+    Resuming does not back-fill.
 
 ### 4.6 Responses, retries and back-off
 
@@ -259,31 +297,46 @@ noindexed; only a send-time re-check kept them from going out.
     |---|---|---|---|
     | 200 | Submitted | marked sent | normal |
     | 202 | Accepted, key check pending | marked sent, record notes it | normal |
-    | 400 | Bad request (format) | attempts plus 1 | normal |
+    | 400 | Bad request (format) | attempts plus 1; split by rule 35 | normal |
     | 403 | Key not valid (file missing or wrong) | unchanged, no attempt counted | held until key re-verified, then 1 hour back-off |
-    | 422 | URLs do not belong to the host, or key does not match | attempts plus 1 | normal |
+    | 422 | URLs do not belong to the host, or key does not match | attempts plus 1; split by rule 35 | normal |
     | 429 | Too many requests | unchanged | back off: `Retry-After` if present (seconds or HTTP date, capped at 24 hours), else exponential |
     | 5xx | Server error | unchanged | exponential back-off |
     | transport error or timeout | No answer | unchanged | exponential back-off |
-    | any other code | Unexpected | attempts plus 1 | normal |
+    | any other code, other 2xx included | Unexpected | attempts plus 1 | normal |
+
+    Only 200 and 202 mark rows sent and reset the back-off. The run
+    outcome is `submitted` for 200 and `accepted_pending` for 202;
+    `key_unverified` for 403; `refused` for 400, 422, 429, 5xx and any
+    other code; `transport_error` when there is no answer. A run with
+    several batches records the worst: `key_unverified`, then
+    `transport_error`, then `refused`, then `accepted_pending`, then
+    `submitted`.
 
 33. Exponential back-off is site-wide: 15 minutes, doubling per
     consecutive failure, capped at 6 hours, reset by any 2xx. While backing
     off, the flush logs `backing_off` with the time it resumes and returns.
 34. A row whose attempts reach the maximum (default 5) is removed and
-    counted as `gave_up` in the record. This replaces the failure mode
+    counted as `gave_up` in the record. This applies to the "any other
+    code" row of the table; 400 and 422 follow rule 35 instead. This replaces the failure mode
     where a refused batch is kept and resent every run forever.
-35. On 400 or 422 with more than one URL in the batch, the next run splits
-    that batch in two (the attempts are already counted), so one bad URL
-    cannot sink its neighbours for five rounds. A single-URL batch is not
-    split further.
+35. On 400 or 422 the rows of the batch become retry groups (the attempts
+    are already counted): two halves for a batch of more than one URL, one
+    group for a single URL. The next run sends each group as its own
+    request before ordinary rows. A group refused again with 400 or 422
+    moves to state `failed`, with the response code kept, and is counted as
+    `failed` in the record. So one bad URL cannot sink its neighbours, and
+    a permanently bad batch costs two requests, not five. Failed rows are
+    listed by `wp indexnow queue list --state=failed` and kept for the
+    pending maximum age (rule 37).
 36. Redirects from the endpoint are not followed for `POST`; a 3xx is an
     unexpected code (rule 32, last row).
 
 ### 4.7 Retention and the log
 
 37. Queued rows older than the maximum age (default 7 days) are removed at
-    the start of each flush, even while gates hold. A URL a week old has
+    the start of each flush, even while gates hold. Failed rows (rule 35)
+    are removed the same maximum age after they failed. A URL a week old has
     been crawled through the sitemap anyway. This also bounds the backlog
     a site releases when it goes public after a long dark period.
 38. Sent rows are kept for the resubmit interval plus one day (they feed
@@ -292,7 +345,7 @@ noindexed; only a send-time re-check kept them from going out.
     cap removes the oldest pending row, so the newest content always wins.
     The run record counts evictions.
 40. Every flush writes exactly one run record (section 6.2), whatever the
-    outcome, including gates and lock misses. The record is stored, sent to
+    outcome, including gates, lock misses and dry runs. The record is stored, sent to
     a log file if one is configured and writable, passed to `error_log`
     when the debug log setting is on, and announced with an action.
 41. The log file is never created by the plugin. If the path is set but
@@ -310,9 +363,10 @@ noindexed; only a send-time re-check kept them from going out.
     URL is `http`.
 44. Very large post IDs, deleted posts, and posts whose permalink function
     returns false are dropped as `gone`.
-45. Clock skew between web nodes: all times are stored in UTC from the
-    database server's clock where the builder can, else PHP's `time()`;
-    not-before comparisons tolerate 60 seconds.
+45. Clock skew between web nodes: all times are stored in UTC from PHP's
+    `time()` (reading the database clock would cost a query per decision;
+    nodes are expected to run NTP); not-before comparisons tolerate 60
+    seconds.
 46. WordPress cron disabled and no system cron: the status page and
     `wp indexnow status` show the last run time and warn when it is older
     than three intervals.
@@ -331,7 +385,8 @@ noindexed; only a send-time re-check kept them from going out.
 | Self-check cannot connect | Send anyway, warn daily | Loopback is often blocked on healthy hosts |
 | Site not public, or not production | Hold, keep queue | Never undo a noindex; never lose work |
 | Endpoint 5xx, timeout, 429 | Keep rows, back off | Transient |
-| Endpoint 400, 422 | Count attempt, split, give up at max | Permanent for that batch |
+| Endpoint 400, 422 | Count attempt, split into retry groups once, then mark failed | Permanent for that batch |
+| Queue table missing a column | Refuse to queue (reason `schema`); flush records `schema_error` | A queue that half works is worse than one that refuses |
 | Database write fails on enqueue | Log via `error_log`, never break the save | Publishing matters more than pinging |
 
 ## 5. Public interface
@@ -377,7 +432,15 @@ choice and are recorded in `docs/ARCHITECTURE.md`.
   `https://api.indexnow.org/indexnow`; must be `https`, else the default
   is used and a warning logged.
 - `indexnow_batch_request_args` (array, array `$batch`): the
-  `wp_remote_post` arguments, for proxies and custom user agents.
+  `wp_remote_post` arguments, for proxies and custom user agents. TLS
+  verification and "no redirects" are forced back on afterwards.
+- `indexnow_batch_include_archives` (bool `$include`, `WP_Post $post`):
+  default false. True also queues the post's category archives and author
+  archive as raw URLs.
+- `indexnow_batch_related_urls` (string[] `$urls`, `WP_Post $post`): add or
+  replace the extra URLs queued with a post.
+- `indexnow_batch_key_file_directory` (string `$dir`): where `wp indexnow
+  key write-file` writes. Default: the WordPress home path.
 
 ### 5.3 Actions
 
@@ -391,22 +454,24 @@ choice and are recorded in `docs/ARCHITECTURE.md`.
 
 | Command | Does |
 |---|---|
-| `status` | Key (masked to first and last 4), verification state and age, endpoint, gates in force, queue counts (pending, due, sent, backing off), last run record, next scheduled run. `--format=json` |
-| `queue list [--state=<pending\|sent\|all>] [--limit=<n>] [--format=<table\|csv\|json>]` | Lists rows |
+| `status` | Key (masked to first and last 4), verification state and age, endpoint, gates in force, queue counts (pending, due, sent, failed), back-off state, last run record, next scheduled run. `--format=json` |
+| `queue list [--state=<pending\|sent\|failed\|all>] [--limit=<n>] [--format=<table\|csv\|json>]` | Lists rows |
 | `queue add <url-or-id>... [--post]` | Queues URLs, or post IDs with `--post`; prints accepted and refused with reasons |
 | `queue remove <url>...` | Removes pending rows |
 | `queue clear --yes` | Empties pending rows (asks without `--yes`) |
-| `flush [--dry-run] [--force] [--limit=<n>]` | Runs a flush now. `--dry-run` runs every check and prints the batch it would send, sends nothing, changes nothing |
+| `flush [--dry-run] [--force] [--limit=<n>]` | Runs a flush now. `--dry-run` runs every check and prints the batch it would send; it takes no lock, purges nothing, writes no rows, sends nothing and caches no verdict, but still writes its run record (outcome `dry_run`) and may run the key self-check when no verdict is cached |
 | `key show` | Prints the full key |
 | `key verify` | Runs the self-check and prints the result |
-| `key rotate --yes` | New key; clears verification |
+| `key rotate --yes` | New key; clears verification. Refuses while the key comes from code |
 | `key write-file` / `key remove-file` | Physical key file (rule 8) |
 | `log [--limit=<n>] [--format=<table\|json>]` | Recent run records, newest first |
-| `pause [--for=<seconds>]` / `resume` | Rule 31 |
+| `pause [--for=<seconds>]` / `resume` | Rule 31. `--for` defaults to the pause setting |
 
 Exit code 0 on success, 1 on any error, and `flush` exits 1 if the run
-outcome is `transport_error`, `refused` or `key_unverified`, so a system
-cron wrapper can alert.
+outcome is `transport_error`, `refused`, `key_unverified`, `schema_error`
+or `error`, so a system cron wrapper can alert. `queue add` reports
+refused inputs in its table and still exits 0, unless an argument is
+invalid (a non-numeric ID with `--post`) or the queue table is not ready.
 
 ### 5.5 Status page
 
@@ -427,46 +492,55 @@ JavaScript framework.
 
 ### 6.1 Queue table
 
-One custom table, `{prefix}indexnow_batch_queue`, created with `dbDelta`
-on activation and on a schema version change, then checked with
-`SHOW COLUMNS` (section 14, rule 14).
+One custom table, `{base_prefix}indexnow_batch_queue`, created with
+`dbDelta` on activation and on a schema version change, then checked with
+`SHOW COLUMNS` and `SHOW INDEX` (section 14, rule 14). On multisite every
+site shares the table, and each row carries its site (section 10).
 
 | Column | Type | Notes |
 |---|---|---|
 | id | bigint unsigned, auto | primary key |
+| site_id | bigint unsigned | the site the row belongs to; 1 on a single site |
 | url | text | as sent |
-| url_hash | binary(20) or char(40) | SHA-1 of the de-duplication key; unique with `state` |
+| url_hash | char(40) | hex SHA-1 of the de-duplication key; unique with `site_id` and `state` |
 | post_id | bigint unsigned, null | null for raw URLs |
-| state | varchar(10) | `pending` or `sent` |
+| state | varchar(10) | `pending`, `sent` or `failed` (rule 35) |
 | queued_at | datetime, UTC | |
 | not_before | datetime, UTC, null | rule 21 |
 | attempts | smallint unsigned | rule 34 |
 | last_http | smallint unsigned, null | last response code |
-| sent_at | datetime, UTC, null | |
+| sent_at | datetime, UTC, null | also the time a row failed |
+| retry_group | varchar(40), null | rule 35 |
 
-Indexes: unique (`url_hash`, `state`), (`state`, `not_before`,
-`queued_at`), (`post_id`).
+Indexes: unique (`site_id`, `url_hash`, `state`), (`site_id`, `state`,
+`not_before`, `queued_at`), (`post_id`).
 
 ### 6.2 Run record
 
 Fields: `at` (UTC ISO 8601), `outcome` (`submitted`, `accepted_pending`,
 `refused`, `transport_error`, `nothing_submittable`, `empty`,
 `skipped_not_public`, `skipped_environment`, `disabled`, `key_unverified`,
-`backing_off`, `locked`, `dry_run`), `queue` (pending before), `due`,
-`sent`, `dropped` (map of reason to count: `status`, `password`, `type`,
-`filter`, `foreign`, `gone`, `expired`, `gave_up`, `evicted`), `http`,
-`error` (first 160 characters), `batches`, `duration_ms`, `urls` (at most
-50 listed, with `n_urls` for the full count).
+`backing_off`, `locked`, `dry_run`, `schema_error` when the queue table
+fails its check, `error` when a database statement fails mid-run or a
+hook throws), `queue` (pending before), `due`, `sent`, `deferred` (rule
+26), `dropped` (map of reason to count: `status`, `password`, `type`,
+`filter`, `foreign`, `gone`, `expired`, `gave_up`, `evicted`,
+`duplicate`, `ambiguous`, `failed`), `http`, `error` (first 160
+characters), `batches`, `duration_ms`, `urls` (at most 50 listed, with
+`n_urls` for the full count), `warnings`, `dry_run`, `forced`, and, when
+they apply, `resume_at` (when backing off) and `note` (on 202).
 
-Stored as a ring buffer of the last 200 records in one non-autoloaded
-option. The key is never written into a record.
+Stored as a ring buffer of the last 200 records (the log size setting) in
+one non-autoloaded option. The key is never written into a record.
 
 ### 6.3 Options
 
 Non-autoloaded: settings, key, key verification result and time, ring
 buffer, lock (as its own option row, added atomically), back-off state,
-pause expiry, physical-file marker, schema version. Option names use the
-`indexnow_batch_` prefix.
+pause expiry, physical-file marker, eviction counter. Autoloaded: the
+schema version (one character, read on every `init` to detect must-use
+installs and upgrades) and, after a failed install, the schema error.
+Option names use the `indexnow_batch_` prefix.
 
 ### 6.4 Retention
 
@@ -478,8 +552,9 @@ resubmit interval plus 1 day. Run records: the last 200. All configurable.
 `uninstall.php` drops the table, deletes every option with the prefix,
 unschedules the event, and removes the physical key file only if the
 plugin's marker says it wrote it and the file still holds the key. It does
-not touch an operator-supplied log file. On multisite it does this for
-every site. Deactivation removes nothing but the schedule.
+not touch an operator-supplied log file. On multisite it removes the
+options, schedule and key file of every site, then drops the one shared
+table. Deactivation removes nothing but the schedule.
 
 ## 7. Configuration and sensible defaults
 
@@ -499,6 +574,8 @@ every site. Deactivation removes nothing but the schedule.
 | Request timeout | 20 seconds | 5 to 60 |
 | Log file | none | absolute path (constant only) |
 | Debug to `error_log` | off | on, off |
+| Log size (run records kept) | 200 | 10 to 1,000 |
+| Pause length | 3,600 seconds | 60 to 604,800 |
 
 Settings resolve in this order, last wins: defaults, the stored settings,
 constants, the `indexnow_batch_settings` filter. Out-of-range values are
@@ -522,12 +599,15 @@ clamped and a warning logged.
 
 ## 9. Performance budget
 
-- Enqueue: one `INSERT ... ON DUPLICATE KEY UPDATE`, under 2 ms on a
-  normal database, no HTTP, no extra `SELECT` beyond what WordPress has
-  already loaded for the post.
+- Enqueue: one indexed read (the last send time for rule 21 and the
+  pending count for rule 39, in one statement) and one `INSERT ... ON
+  DUPLICATE KEY UPDATE`, under 2 ms on a normal database, no HTTP. A
+  delete and a counter update are added only when the cap is hit, and a
+  second save of the same post in one request touches no table.
 - Flush of 1,000 rows: at most one row query, one post query, one meta
-  priming query, one update per outcome class, and one HTTP request per
-  batch. Under 1 second of PHP time excluding the HTTP wait.
+  priming query, one last-sent lookup (rule 26), one update per outcome
+  class, and one HTTP request per batch. Under 1 second of PHP time
+  excluding the HTTP wait.
 - Memory: under 16 MB extra for a 10,000 URL batch.
 - The key file response does no database query beyond loading options.
 - No autoloaded option is larger than a few hundred bytes.
@@ -539,9 +619,13 @@ clamped and a warning logged.
   In must-use mode activation hooks do not fire, so the table and schedule
   are created on the first `init` when the schema version option is
   missing.
-- Multisite: each site has its own table, key, queue and schedule, because
-  IndexNow keys are per host. Network activation creates them for each
-  site; new sites get them on creation.
+- Multisite: each site has its own key, key file, queue and schedule,
+  because IndexNow keys are per host, so a mapped domain serves its own
+  key under its own home URL. The queue rows of every site live in one
+  shared table with a site column, and every query is scoped to the
+  current site. Network activation installs every site; new sites are
+  installed on creation when the plugin is network active (must-use
+  installs get it on the site's first `init`).
 - Web servers: the dynamic key file needs `.txt` requests at the site root
   to reach PHP when no such file exists. Nginx configurations that use
   `try_files $uri $uri/ /index.php?$args` do; ones with a static-only
@@ -560,7 +644,8 @@ clamped and a warning logged.
 - `wp indexnow status` and the status page answer, in one screen: is it
   running, when did it last run, what happened, how many are waiting, and
   why it is not sending if it is not.
-- `wp indexnow log` and the ring buffer hold the last 200 run records.
+- `wp indexnow log` and the ring buffer hold the last 200 run records (the
+  log size setting).
 - Optional log file, one JSON line per run, for log shippers.
 - `error_log` lines (prefix `[indexnow-batch]`) when debug is on, and
   always for enqueue database errors and configuration errors.
@@ -644,7 +729,9 @@ The builder answers each in `docs/ARCHITECTURE.md`.
 - Q3. Announcing removals (trash, 410) as the protocol allows: off in
   0.1.0. Should 0.2 add it behind a setting?
 - Q4. Should taxonomy archive and author URLs be queued when a post in
-  them is published? Specified: no.
+  them is published? Shipped: off by default, behind the
+  `indexnow_batch_include_archives` and `indexnow_batch_related_urls`
+  filters (rule 18).
 - Q5. Exact split strategy for 400 and 422 (halves, as specified, or
   per-URL isolation after the first split).
 - Q6. Whether to send a custom `User-Agent` naming the plugin and its
