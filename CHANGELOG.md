@@ -6,6 +6,10 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `docs/PRD.md` describes the shipped behaviour: retry groups and the `failed` state for 400 and 422, the shared multisite table with `site_id`, the archive and key file directory filters, the self-check's caching and redirect rules, the extra run record fields and outcomes, the raw URLs a pause does not hold, the dry run's run record, the log size and pause settings, and the enqueue read in the performance budget.
+
 ## [0.1.0] - 2026-11-14
 
 ### Added
