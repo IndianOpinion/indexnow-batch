@@ -56,6 +56,10 @@ final class WpStubs
     public static bool $multisite = false;
     /** @var list<int> */
     public static array $sites = [1];
+    /** @var list<array<string, mixed>> Arguments of every get_sites() call. */
+    public static array $siteQueries = [];
+    /** A database error the next get_sites() call reports through $wpdb->last_error. */
+    public static string $sitesError = '';
     /** @var list<array{url: string, args: array<string, mixed>}> */
     public static array $posts_sent = [];
     /** @var list<array{url: string, args: array<string, mixed>}> */
@@ -108,6 +112,8 @@ final class WpStubs
         self::$blogStack = [];
         self::$multisite = false;
         self::$sites = [1];
+        self::$siteQueries = [];
+        self::$sitesError = '';
         self::$posts_sent = [];
         self::$gets = [];
         self::$postResponses = [];
@@ -221,6 +227,15 @@ class wpdb
 
             return "'" . addslashes((string) $value) . "'";
         }, $query);
+    }
+
+    /** Like core: clears the state of the last query, last_error included. */
+    public function flush(): bool
+    {
+        $this->last_error = '';
+        $this->rows_affected = 0;
+
+        return true;
     }
 
     public function esc_like(string $text): string
@@ -697,14 +712,35 @@ function is_multisite(): bool
     return WpStubs::$multisite;
 }
 
+/**
+ * Honours site__in, like WP_Site_Query. A failed read in core leaves the
+ * error in $wpdb->last_error and returns an empty list.
+ */
 function get_sites(array $args = []): array
 {
+    global $wpdb;
+    WpStubs::$siteQueries[] = $args;
+    if (WpStubs::$sitesError !== '') {
+        $wpdb->last_error = WpStubs::$sitesError;
+
+        return [];
+    }
+    if (isset($args['site__in']) && is_array($args['site__in'])) {
+        $in = array_map('intval', $args['site__in']);
+
+        return array_values(array_filter(WpStubs::$sites, static fn (int $id): bool => in_array($id, $in, true)));
+    }
+
     return WpStubs::$sites;
 }
 
+/** Core returns null both for a missing site and for a failed read. */
 function get_site(mixed $site = null): ?WP_Site
 {
     $id = $site instanceof WP_Site ? $site->blog_id : (int) ($site ?? WpStubs::$blogId);
+    if (WpStubs::$sitesError !== '') {
+        return null;
+    }
 
     return in_array($id, WpStubs::$sites, true) ? new WP_Site($id) : null;
 }

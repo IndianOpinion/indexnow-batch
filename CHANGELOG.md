@@ -8,12 +8,19 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Multisite: queue rows of a deleted site no longer stay behind when the
-  plugin was active on that site alone. The `wp_uninitialize_site` handler
-  from 0.1.0 only runs when the plugin is loaded in the deleting request,
-  which runs as the main site; the scheduled run of any site where the
-  plugin is active now also drops the rows of sites that no longer exist
-  (#5).
+- Multisite: queue rows of a deleted site are now removed when the plugin
+  was not loaded in the deleting request (active on that subsite but not
+  network active, must-use or active on the main site). Any site where the
+  plugin is active drops the rows of sites that no longer exist on its
+  WP-Cron run or a `wp indexnow flush`, at most once a day, and at once
+  when the plugin is activated. A failed site lookup never deletes rows.
+  If the deleted site was the only one running the plugin and it is never
+  activated again, the rows stay until uninstall (#5).
+
+### Changed
+
+- `QueueRepository` has a new method, `siteIds()`. A custom implementation
+  passed to `Plugin::useRepository()` must add it.
 
 ## [0.1.0] - 2026-11-14
 
