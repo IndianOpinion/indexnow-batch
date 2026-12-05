@@ -107,4 +107,11 @@ interface QueueRepository
 
     /** Removes every row of a site, used when a site of a network is deleted. */
     public function deleteSite(int $siteId): int;
+
+    /**
+     * Every site id that has rows, across the whole shared table.
+     *
+     * @return list<int>
+     */
+    public function siteIds(): array;
 }

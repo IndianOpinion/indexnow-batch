@@ -118,7 +118,18 @@ key, schedule and key file are per site, so a mapped domain serves its
 own key under its own home URL. Network activation installs every site;
 `wp_initialize_site` installs new ones when the plugin is network active
 (must-use installs get it on the site's first `init`);
-`wp_uninitialize_site` deletes that site's rows. Uninstall cleans every
+`wp_uninitialize_site` deletes that site's rows. That hook only reaches
+the plugin when it is loaded in the deleting request, which runs as the
+main site: network active, must-use, or active on the main site. When it
+was active on the deleted subsite alone, any site where it is active
+drops the rows of every site id the network no longer has: on its WP-Cron
+run or a non-dry `wp indexnow flush`, at most once a day per site, and at
+once on activation. The prune reads `SELECT DISTINCT site_id` and looks
+every id up in one `get_sites()` call (multisite only). It deletes nothing
+when that lookup reports a database error or leaves out the running site,
+so a failed read never empties a live site's queue. If no site runs the
+plugin any more and it is never activated again, the rows stay until
+uninstall. Uninstall cleans every
 site and then drops the shared table. This overrides the PRD's "each site
 has its own table" in section 10.
 
