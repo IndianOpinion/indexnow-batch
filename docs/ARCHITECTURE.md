@@ -253,8 +253,11 @@ services against `tests/Support/MemoryQueueRepository`, an in-memory
 repository with the same semantics as the SQL one (including the unique
 key). `WpdbRepositoryTest` checks the SQL the real repository issues, and
 `LifecycleTest` runs `WpdbLockStore` against the fake `wpdb`'s options
-table emulation. Neither replaces a run against a real MySQL; an
-integration suite against `wp-env` is a candidate for 0.2.
+table emulation. `tests/Integration` runs the SQL repository and the lock
+against a real MySQL or MariaDB server through a small `mysqli` stand-in
+for `$wpdb` (affected-row counts and SQL modes as wpdb has them); it skips
+without a server, and CONTRIBUTING.md shows how to start one. A run
+against a full WordPress (`wp-env`) is still a candidate for later.
 
 Each acceptance test from PRD section 12 is named after its number
 (`testT21...`).

@@ -26,6 +26,7 @@
     },
     "scripts": {
         "test": "phpunit",
+        "test:integration": "phpunit --testsuite integration",
         "stan": "phpstan analyse --no-progress --memory-limit=1G",
         "cs": "phpcs",
         "cs-fix": "phpcbf",

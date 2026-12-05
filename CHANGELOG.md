@@ -6,6 +6,13 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Integration suite in `tests/Integration` that runs the SQL repository
+  and the flush lock against a real MySQL or MariaDB server, and skips
+  without one: `composer test:integration`, set up as CONTRIBUTING.md
+  describes (#6).
+
 ### Fixed
 
 - Multisite: queue rows of a deleted site are now removed when the plugin
