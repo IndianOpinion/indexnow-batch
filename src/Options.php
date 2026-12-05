@@ -22,6 +22,8 @@ final class Options
     public const SCHEMA = 'indexnow_batch_schema';
     public const SCHEMA_ERROR = 'indexnow_batch_schema_error';
     public const EVICTED = 'indexnow_batch_evicted';
+    /** When this site last pruned the rows of deleted network sites (Unix time). */
+    public const PRUNED_AT = 'indexnow_batch_pruned_at';
 
     /** WP-Cron event hook. */
     public const CRON_HOOK = 'indexnow_batch_run';

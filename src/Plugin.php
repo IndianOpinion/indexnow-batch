@@ -168,6 +168,7 @@ final class Plugin
 
     public function onCron(): void
     {
+        $this->pruneDeletedSites();
         $this->flush([]);
     }
 
@@ -216,6 +217,21 @@ final class Plugin
     public function flush(array $args = []): FlushResult
     {
         return $this->flusher()->run($args);
+    }
+
+    /**
+     * Multisite housekeeping before a scheduled or CLI flush, and on
+     * activation. Never throws: a failure is logged and the caller goes on.
+     */
+    public function pruneDeletedSites(bool $force = false): int
+    {
+        try {
+            return $this->installer()->pruneDeletedSites($force);
+        } catch (\Throwable $e) {
+            $this->logger()->error('pruning rows of deleted sites failed: ' . $e->getMessage());
+
+            return 0;
+        }
     }
 
     /**
