@@ -69,4 +69,27 @@ final class Output
     {
         return isset($assoc[$name]) && $assoc[$name] !== false && $assoc[$name] !== 'false';
     }
+
+    /**
+     * Refuses any argument on a subcommand that takes none.
+     *
+     * WP-CLI only checks the arguments of a subcommand whose docblock has a
+     * synopsis, and an empty `## OPTIONS` section counts as none. Without
+     * this check a typo such as `resume --dry-run` would run the real
+     * action. Global parameters such as `--user` and `--path` never reach
+     * the command, so they are not affected.
+     *
+     * @param list<string> $args
+     * @param array<string, mixed> $assoc
+     */
+    public static function noArguments(string $command, array $args, array $assoc): void
+    {
+        if ($assoc !== []) {
+            $flags = array_map(static fn ($name): string => '--' . $name, array_keys($assoc));
+            \WP_CLI::error(sprintf('%s takes no options; unknown: %s. Nothing was changed.', $command, implode(' ', $flags)));
+        }
+        if ($args !== []) {
+            \WP_CLI::error(sprintf('%s takes no arguments; got: %s. Nothing was changed.', $command, implode(' ', $args)));
+        }
+    }
 }

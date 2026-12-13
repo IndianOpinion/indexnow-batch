@@ -15,6 +15,10 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- WP-CLI: `indexnow resume`, `indexnow key show`, `key verify`,
+  `key write-file` and `key remove-file` now refuse any option or
+  argument and change nothing. They had no synopsis, so WP-CLI passed
+  unknown flags through, and `resume --dry-run` resumed for real (#18).
 - Multisite: queue rows of a deleted site are now removed when the plugin
   was not loaded in the deleting request (active on that subsite but not
   network active, must-use or active on the main site). Any site where the

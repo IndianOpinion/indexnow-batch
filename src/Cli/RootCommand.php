@@ -200,6 +200,7 @@ final class RootCommand
      */
     public function resume(array $args, array $assoc): void
     {
+        Output::noArguments('indexnow resume', $args, $assoc);
         $this->plugin->pause()->resume();
         \WP_CLI::success('Enqueue resumed.');
     }
