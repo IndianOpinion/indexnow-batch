@@ -72,7 +72,7 @@ Settings live under **Settings, IndexNow**, and can be overridden in code with t
 
 | Setting | Key | Default | Range |
 |---|---|---|---|
-| Endpoint | `endpoint` | `https://api.indexnow.org/indexnow` | any `https` URL |
+| Endpoint | `endpoint` | `https://api.indexnow.org/indexnow` | an `https` URL on a public address (see `INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT`) |
 | Flush interval (minutes) | `interval` | 15 | 5 to 1,440 |
 | Batch size | `batch_size` | 1,000 | 1 to 10,000 |
 | Batches per run | `batches_per_run` | 3 | 1 to 10 |
@@ -95,6 +95,7 @@ Constants, in `wp-config.php`:
 | `INDEXNOW_BATCH_KEY` | Supplies the key (8 to 128 characters of `a-z A-Z 0-9 -`). A malformed value holds every send and logs a configuration error. |
 | `INDEXNOW_BATCH_LOG_FILE` | Absolute path of a JSON-lines log, one line per run. The plugin never creates it; create it and make it writable. |
 | `INDEXNOW_BATCH_DISABLE` | `true` keeps queueing but never sends (outcome `disabled`). For maintenance. |
+| `INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT` | `true` allows an endpoint on a loopback, private or reserved address, for a local relay. Off by default: such an endpoint falls back to the default with a warning, and a host name that resolves to one is not sent to. It can only be set in `wp-config.php` or through the `indexnow_batch_settings` filter, never from the settings screen. |
 
 ### Filters and actions
 
@@ -104,7 +105,7 @@ Constants, in `wp-config.php`:
 | `indexnow_batch_urls` | filter | `(string[] $urls)`: once per batch, for set-based rules. URLs not in the input are ignored with a warning. |
 | `indexnow_batch_post_types` | filter | `(string[] $types)`: post types to announce. |
 | `indexnow_batch_settings` | filter | `(array $settings)`: the merged settings, last word. |
-| `indexnow_batch_endpoint` | filter | `(string $endpoint)`: must be `https`, else the default is used. |
+| `indexnow_batch_endpoint` | filter | `(string $endpoint)`: must be `https` and not a loopback, private or reserved address, else the default is used. |
 | `indexnow_batch_request_args` | filter | `(array $args, array $payload)`: `wp_remote_post` arguments, for proxies. TLS verification stays on. |
 | `indexnow_batch_include_archives` | filter | `(bool $include, WP_Post $post)`: default `false`. `true` also queues the post's category and author archive URLs. |
 | `indexnow_batch_related_urls` | filter | `(string[] $urls, WP_Post $post)`: extra URLs to queue with a post. |
@@ -153,7 +154,7 @@ Exit code 0 on success and 1 on any error. `flush` also exits 1 when the run out
    - stops, keeping the queue, when the site discourages search engines, the environment is not allowed, `INDEXNOW_BATCH_DISABLE` is on, the key is malformed, or it is backing off;
    - checks the key file from the site itself (cached for a day);
    - takes due rows oldest first, reloads each post (caches primed once per batch), recomputes its permalink, re-applies every rule and your filter, and drops what fails;
-   - posts `{"host", "key", "keyLocation", "urlList"}` to the endpoint, at most `batches_per_run` batches.
+   - posts `{"host", "key", "keyLocation", "urlList"}` to the endpoint, at most `batches_per_run` batches. Unless `INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT` is on, it first resolves the endpoint host and refuses a loopback, private or reserved address (outcome `transport_error`, rows kept), then sends with `wp_safe_remote_post()`, which allows ports 80, 443 and 8080 unless the core `http_allowed_safe_ports` filter adds more.
 3. **Answer.** 200 and 202 mark rows sent. 429, 5xx and timeouts keep rows and back off site-wide (15 minutes doubling to 6 hours, or `Retry-After` up to a day). 403 holds everything until the key file verifies again, then waits an hour. A 400 or 422 batch is halved and each half retried once; rows refused again are marked `failed` with the code. Any other code counts an attempt; at five the row is given up.
 4. **Record.** Every run writes one record: outcome, counts, drops by reason, HTTP code, error, duration, the first 50 URLs. The last 200 are kept in one non-autoloaded option, shown by `wp indexnow log` and the status page.
 

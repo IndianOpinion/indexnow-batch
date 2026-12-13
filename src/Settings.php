@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace IndianOpinion\IndexNowBatch;
 
+use IndianOpinion\IndexNowBatch\Flush\EndpointGuard;
+
 /**
  * Resolved, validated settings.
  *
@@ -39,6 +41,7 @@ final class Settings
         'pause_seconds' => 3600,
         'log_file' => '',
         'disabled' => false,
+        'allow_local_endpoint' => false,
         'key' => null,
     ];
 
@@ -84,6 +87,9 @@ final class Settings
         }
         if (defined('INDEXNOW_BATCH_DISABLE')) {
             $raw['disabled'] = constant('INDEXNOW_BATCH_DISABLE');
+        }
+        if (defined('INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT')) {
+            $raw['allow_local_endpoint'] = constant('INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT');
         }
         if (defined('INDEXNOW_BATCH_KEY')) {
             $raw['key'] = constant('INDEXNOW_BATCH_KEY');
@@ -144,10 +150,18 @@ final class Settings
             $out[$name] = self::clampInt($name, $raw[$name], $min, $max, $warnings);
         }
 
+        // Not storable: only wp-config.php or code may allow a local
+        // endpoint, so a site administrator cannot point the server at its
+        // own network.
+        $out['allow_local_endpoint'] = (bool) $raw['allow_local_endpoint'];
         $endpoint = is_string($raw['endpoint']) ? trim($raw['endpoint']) : '';
         $out['endpoint'] = $endpoint;
         if (!self::isHttpsUrl($endpoint)) {
             $warnings[] = 'endpoint must be an https URL; using the default';
+            $out['endpoint'] = self::DEFAULT_ENDPOINT;
+        } elseif (!$out['allow_local_endpoint'] && EndpointGuard::isLocalUrl($endpoint)) {
+            $warnings[] = 'endpoint is a loopback, private or reserved address; using the default'
+                . ' (set INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT to allow a local relay)';
             $out['endpoint'] = self::DEFAULT_ENDPOINT;
         }
 
@@ -266,6 +280,12 @@ final class Settings
     public function endpoint(): string
     {
         return (string) $this->values['endpoint'];
+    }
+
+    /** Whether the endpoint may be a loopback, private or reserved address. */
+    public function allowLocalEndpoint(): bool
+    {
+        return (bool) $this->values['allow_local_endpoint'];
     }
 
     /** Flush interval in minutes. */

@@ -31,6 +31,7 @@ All classes live under `IndianOpinion\IndexNowBatch` in `src/`.
 | `Queue\Enqueuer` | Publish hooks, `queue_post`, `queue_url`, archives. | rules 10 to 21 |
 | `Flush\Flusher` | Lock, retention, gates, key check, re-check, batching, responses, record. | rules 22 to 40 |
 | `Flush\Submitter` | Payload, body size fitting, the HTTP request. | rules 29, 30 |
+| `Flush\EndpointGuard` | Refuses loopback, private and reserved endpoint addresses unless `INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT` is on. | rule 30 |
 | `Flush\Backoff` | Site-wide back-off and the 403 key hold. | rules 32, 33 |
 | `Flush\Lock`, `Flush\LockStore`, `Flush\WpdbLockStore` | One flush at a time through atomic SQL on the options table. | rules 23, 47 |
 | `Flush\RunLog` | Ring buffer, JSON-lines file, debug lines, the flushed action. | rules 40, 41 |

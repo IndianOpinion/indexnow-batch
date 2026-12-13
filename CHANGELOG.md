@@ -15,6 +15,13 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Security: the endpoint can no longer be a loopback, private or
+  reserved address. Such a setting, or `indexnow_batch_endpoint` filter
+  result, falls back to the default with a warning; at send time a host
+  name that resolves to one is refused and the rows stay queued; sends
+  go through `wp_safe_remote_post()`. A local relay needs the new
+  `INDEXNOW_BATCH_ALLOW_LOCAL_ENDPOINT` constant, which the settings
+  screen cannot set (#21).
 - Multisite: queue rows of a deleted site are now removed when the plugin
   was not loaded in the deleting request (active on that subsite but not
   network active, must-use or active on the main site). Any site where the

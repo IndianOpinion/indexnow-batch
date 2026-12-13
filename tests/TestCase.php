@@ -38,6 +38,8 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         $this->plugin->useRepository($this->repo);
         $this->plugin->useClock($this->clock);
         $this->plugin->useLockStore($this->locks);
+        // No DNS in unit tests: every host name resolves to one public address.
+        $this->plugin->useHostResolver(static fn (string $host): array => ['93.184.215.14']);
         $this->plugin->useLogger(new Logger(false, function (string $line): void {
             $this->logLines[] = $line;
         }));
