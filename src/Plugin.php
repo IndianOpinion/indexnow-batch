@@ -14,6 +14,7 @@ use IndianOpinion\IndexNowBatch\Flush\FlushResult;
 use IndianOpinion\IndexNowBatch\Flush\Lock;
 use IndianOpinion\IndexNowBatch\Flush\LockStore;
 use IndianOpinion\IndexNowBatch\Flush\RunLog;
+use IndianOpinion\IndexNowBatch\Flush\EndpointGuard;
 use IndianOpinion\IndexNowBatch\Flush\Submitter;
 use IndianOpinion\IndexNowBatch\Flush\WpdbLockStore;
 use IndianOpinion\IndexNowBatch\Key\KeyFileHandler;
@@ -45,6 +46,8 @@ final class Plugin
     private Clock $clock;
     private Logger $logger;
     private ?string $keyFileDirectory = null;
+    /** @var (callable(string): list<string>)|null */
+    private $hostResolver = null;
 
     public function __construct(private string $file)
     {
@@ -285,6 +288,15 @@ final class Plugin
         $this->refresh();
     }
 
+    /**
+     * @param callable(string): list<string> $resolver
+     */
+    public function useHostResolver(callable $resolver): void
+    {
+        $this->hostResolver = $resolver;
+        $this->refresh();
+    }
+
     /** Drops cached services. */
     public function refresh(): void
     {
@@ -402,7 +414,11 @@ final class Plugin
 
     public function submitter(): Submitter
     {
-        return $this->service(Submitter::class, fn () => new Submitter($this->settings(), $this->logger()));
+        return $this->service(Submitter::class, fn () => new Submitter(
+            $this->settings(),
+            $this->logger(),
+            new EndpointGuard($this->settings()->allowLocalEndpoint(), $this->hostResolver)
+        ));
     }
 
     public function scheduler(): Scheduler

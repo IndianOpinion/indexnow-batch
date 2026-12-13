@@ -607,6 +607,13 @@ function wp_remote_post(string $url, array $args = []): array|WP_Error
     return array_shift(WpStubs::$postResponses);
 }
 
+function wp_safe_remote_post(string $url, array $args = []): array|WP_Error
+{
+    $args['reject_unsafe_urls'] = true;
+
+    return wp_remote_post($url, $args);
+}
+
 function wp_remote_get(string $url, array $args = []): array|WP_Error
 {
     WpStubs::$gets[] = ['url' => $url, 'args' => $args];

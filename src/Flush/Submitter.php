@@ -16,8 +16,11 @@ final class Submitter
     /** The protocol caps the body at 10 MB; stay a little under. */
     public const MAX_BODY = 10485760 - 1024;
 
-    public function __construct(private Settings $settings, private Logger $logger)
+    private EndpointGuard $guard;
+
+    public function __construct(private Settings $settings, private Logger $logger, ?EndpointGuard $guard = null)
     {
+        $this->guard = $guard ?? new EndpointGuard($settings->allowLocalEndpoint());
     }
 
     public function endpoint(): string
@@ -25,6 +28,11 @@ final class Submitter
         $endpoint = apply_filters('indexnow_batch_endpoint', $this->settings->endpoint());
         if (!is_string($endpoint) || !Settings::isHttpsUrl($endpoint)) {
             $this->logger->errorOnce('endpoint', 'indexnow_batch_endpoint returned a non-https URL; using the default');
+
+            return Settings::DEFAULT_ENDPOINT;
+        }
+        if (!$this->guard->allowsLocal() && EndpointGuard::isLocalUrl($endpoint)) {
+            $this->logger->errorOnce('endpoint', 'indexnow_batch_endpoint returned a loopback, private or reserved address; using the default');
 
             return Settings::DEFAULT_ENDPOINT;
         }
@@ -95,7 +103,20 @@ final class Submitter
         $args['sslverify'] = true;
         $args['redirection'] = 0;
 
-        $response = wp_remote_post($this->endpoint(), $args);
+        $endpoint = $this->endpoint();
+        if ($this->guard->allowsLocal()) {
+            $response = wp_remote_post($endpoint, $args);
+        } else {
+            // A host name can still resolve to a private address: check it,
+            // then let WordPress check again as it connects.
+            $refusal = $this->guard->refusal($endpoint);
+            if ($refusal !== null) {
+                $this->logger->errorOnce('endpoint_address', $refusal);
+
+                return new SubmitResponse(0, $refusal);
+            }
+            $response = wp_safe_remote_post($endpoint, $args);
+        }
         if (is_wp_error($response)) {
             return new SubmitResponse(0, $response->get_error_message());
         }
