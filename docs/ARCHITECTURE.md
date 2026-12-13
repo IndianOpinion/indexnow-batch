@@ -36,6 +36,7 @@ All classes live under `IndianOpinion\IndexNowBatch` in `src/`.
 | `Flush\RunLog` | Ring buffer, JSON-lines file, debug lines, the flushed action. | rules 40, 41 |
 | `Admin\StatusPage` | Settings, IndexNow page and its three POST actions. | 5.5 |
 | `Cli\RootCommand`, `Cli\QueueCommand`, `Cli\KeyCommand` | `wp indexnow`. | 5.4 |
+| `Cli\Access` | With `--user`, the commands that change state require `manage_options`. | 5.4 |
 
 `src/functions.php` holds the six public helpers. `src/autoload.php` is
 the PSR-4 autoloader used when Composer is not.

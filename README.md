@@ -143,6 +143,8 @@ indexnow_batch_key(): string;
 | `wp indexnow log [--limit=<n>] [--format=table\|json]` | Recent run records, newest first |
 | `wp indexnow pause [--for=<seconds>]` / `resume` | Bulk import pause |
 
+WP-CLI run without `--user` is trusted like the shell it runs in. With `--user`, the commands that change something (`flush` without `--dry-run`, `pause`, `resume`, `queue add`, `queue remove`, `queue clear`, `key verify`, `key rotate`, `key write-file`, `key remove-file`) need that user to hold `manage_options`, the same capability as the status page, and exit 1 without changing anything otherwise.
+
 Exit code 0 on success and 1 on any error. `flush` also exits 1 when the run outcome is `transport_error`, `refused`, `key_unverified`, `schema_error` or `error`, so a system cron wrapper can alert ([`examples/system-cron.sh`](examples/system-cron.sh)).
 
 ## How it works

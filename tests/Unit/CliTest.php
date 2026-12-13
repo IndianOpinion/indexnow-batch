@@ -170,6 +170,61 @@ final class CliTest extends TestCase
         $this->assertFalse(get_option(Options::PAUSE));
     }
 
+    public function testANamedUserWithoutTheCapabilityChangesNothing(): void
+    {
+        $this->post(5);
+        $this->plugin->enqueuer()->queuePost(5);
+        $key = $this->plugin->keys()->key();
+        $dir = sys_get_temp_dir() . '/inb-cli-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $this->plugin->useKeyFileDirectory($dir);
+        $this->assertSame(0, $this->exitCode(fn () => $this->key()->write_file([], [])));
+        $this->assertSame(0, $this->exitCode(fn () => $this->root()->pause([], ['for' => '600'])));
+        $until = get_option(Options::PAUSE);
+        $pending = $this->repo->countPending();
+        $this->assertSame(1, $pending);
+
+        // `--user=subscriber`: a user is set and lacks manage_options.
+        WpStubs::$userId = 7;
+        WpStubs::$caps = [];
+        $refused = [
+            'pause' => fn () => $this->root()->pause([], ['for' => '60']),
+            'resume' => fn () => $this->root()->resume([], []),
+            'flush' => fn () => $this->root()->flush([], []),
+            'key verify' => fn () => $this->key()->verify([], []),
+            'key rotate' => fn () => $this->key()->rotate([], ['yes' => true]),
+            'key write-file' => fn () => $this->key()->write_file([], []),
+            'key remove-file' => fn () => $this->key()->remove_file([], []),
+            'queue add' => fn () => $this->queue()->add(['https://example.com/b/'], []),
+            'queue remove' => fn () => $this->queue()->remove(['https://example.com/?p=5'], []),
+            'queue clear' => fn () => $this->queue()->clear([], ['yes' => true]),
+        ];
+        foreach ($refused as $name => $command) {
+            \WP_CLI::reset();
+            $this->assertSame(1, $this->exitCode($command), $name . ' ran for a user without the capability');
+            $this->assertStringContainsString('needs the manage_options capability', \WP_CLI::text(), $name);
+        }
+        $this->assertSame($key, $this->plugin->keys()->key());
+        $this->assertSame($until, get_option(Options::PAUSE));
+        $this->assertSame($pending, $this->repo->countPending());
+        $this->assertSame([], WpStubs::$posts_sent);
+        $this->assertFileExists($dir . '/' . $key . '.txt');
+
+        // Reading and a dry run stay open to that user.
+        $this->assertSame(0, $this->exitCode(fn () => $this->root()->status([], [])));
+        $this->assertSame(0, $this->exitCode(fn () => $this->root()->flush([], ['dry-run' => true])));
+        $this->assertSame(0, $this->exitCode(fn () => $this->queue()->list_([], [])));
+
+        // A named user with the capability, and no user at all, may act.
+        WpStubs::$caps = ['manage_options' => true];
+        $this->assertSame(0, $this->exitCode(fn () => $this->root()->resume([], [])));
+        WpStubs::$userId = 0;
+        WpStubs::$caps = [];
+        $this->assertSame(0, $this->exitCode(fn () => $this->root()->pause([], ['for' => '60'])));
+        $this->assertSame(0, $this->exitCode(fn () => $this->key()->remove_file([], [])));
+        rmdir($dir);
+    }
+
     public function testQueueCommandsRefuseWithoutTheTable(): void
     {
         delete_option(Options::SCHEMA);

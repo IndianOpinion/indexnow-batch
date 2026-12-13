@@ -22,4 +22,6 @@ The IndexNow key is a proof of ownership and is public by design in the
 key file. A report that the key file can be fetched is not a
 vulnerability. A way to make the plugin serve something other than the
 current key, announce a URL it should not, or act without the
-`manage_options` capability is.
+`manage_options` capability is. WP-CLI without `--user` is trusted like
+the shell it runs in; with `--user`, the commands that change state
+require `manage_options`.

@@ -47,6 +47,7 @@ final class KeyCommand
      */
     public function verify(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow key verify');
         $key = $this->usableKey();
         $url = $this->plugin->rules()->keyLocation($key);
         $verifier = $this->plugin->verifier();
@@ -78,6 +79,7 @@ final class KeyCommand
      */
     public function rotate(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow key rotate');
         \WP_CLI::confirm('Rotate the IndexNow key?', $assoc);
         try {
             $key = $this->plugin->rotateKey();
@@ -101,6 +103,7 @@ final class KeyCommand
      */
     public function write_file(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow key write-file');
         $key = $this->usableKey();
         $file = $this->plugin->physicalKeyFile();
         try {
@@ -129,6 +132,7 @@ final class KeyCommand
      */
     public function remove_file(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow key remove-file');
         $file = $this->plugin->physicalKeyFile();
         if ($file->marker() === null) {
             \WP_CLI::warning('The plugin has not written a key file; nothing to remove.');

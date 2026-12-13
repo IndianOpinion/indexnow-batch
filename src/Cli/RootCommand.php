@@ -87,6 +87,9 @@ final class RootCommand
     public function flush(array $args, array $assoc): void
     {
         $dry = Output::flag($assoc, 'dry-run');
+        if (!$dry) {
+            Access::requireCapability('indexnow flush');
+        }
         $runArgs = ['dry_run' => $dry, 'force' => Output::flag($assoc, 'force')];
         if (isset($assoc['limit'])) {
             $runArgs['limit'] = Output::limit($assoc, 1000, 10000);
@@ -181,6 +184,7 @@ final class RootCommand
      */
     public function pause(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow pause');
         $seconds = $this->plugin->settings()->pauseSeconds();
         if (isset($assoc['for'])) {
             if (!is_numeric($assoc['for']) || (int) $assoc['for'] < 1) {
@@ -200,6 +204,7 @@ final class RootCommand
      */
     public function resume(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow resume');
         $this->plugin->pause()->resume();
         \WP_CLI::success('Enqueue resumed.');
     }
