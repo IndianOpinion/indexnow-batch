@@ -82,7 +82,15 @@ final class PhysicalKeyFile
     }
 
     /**
-     * Removes the file the marker names, when it still holds the marked key.
+     * Removes the file the marker names, when it is still a key file the
+     * plugin may manage and still holds the marked key.
+     *
+     * The marker is an option, so it is not trusted: the file is removed
+     * only when the marked key is valid, the file name is exactly
+     * `<key>.txt`, and the file sits in the key-file directory. An object
+     * built with an empty directory (uninstall, where the directory filter
+     * may not be loaded) checks the key and the file name only. Anything
+     * else is left alone and the marker is cleared.
      *
      * @return bool Whether a file was removed.
      */
@@ -93,12 +101,35 @@ final class PhysicalKeyFile
             return false;
         }
         $removed = false;
-        if (is_file($marker['path']) && $this->read($marker['path']) === $marker['key']) {
-            $removed = unlink($marker['path']);
+        $path = $this->managedPath($marker['path'], $marker['key']);
+        if ($path !== null && is_file($path) && $this->read($path) === $marker['key']) {
+            $removed = unlink($path);
         }
         delete_option(Options::KEY_FILE);
 
         return $removed;
+    }
+
+    /**
+     * The marked path when it is one this object may remove, else null.
+     */
+    private function managedPath(string $path, string $key): ?string
+    {
+        if (!KeyManager::isValid($key) || str_contains($path, "\0") || basename($path) !== $key . '.txt') {
+            return null;
+        }
+        if ($this->directory === '') {
+            return $path;
+        }
+        if ($path === $this->pathFor($key)) {
+            return $path;
+        }
+        // The same directory written another way (a symlink, a trailing
+        // dot segment): compare the resolved directories.
+        $markedDir = realpath(dirname($path));
+        $ownDir = realpath($this->directory);
+
+        return $markedDir !== false && $ownDir !== false && $markedDir === $ownDir ? $path : null;
     }
 
     /**

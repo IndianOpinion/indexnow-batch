@@ -15,6 +15,12 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Key file removal (on `wp indexnow key remove-file`, key rotation and
+  uninstall) no longer trusts the path stored in the marker option. It
+  removes a file only when the marked key is valid, the file is named
+  `<key>.txt` and it sits in the key-file directory; anything else is
+  left alone and the marker is cleared. Before, any file whose content
+  matched the marked key could be removed (#19).
 - Multisite: queue rows of a deleted site are now removed when the plugin
   was not loaded in the deleting request (active on that subsite but not
   network active, must-use or active on the main site). Any site where the
