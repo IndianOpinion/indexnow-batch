@@ -72,6 +72,7 @@ final class WpStubs
     public static array $cron = [];
     /** @var array<string, bool> */
     public static array $caps = [];
+    public static int $userId = 0;
     public static bool $nonceValid = true;
     public static bool $isAdmin = false;
     /** @var list<string> */
@@ -120,6 +121,7 @@ final class WpStubs
         self::$getResponder = null;
         self::$cron = [];
         self::$caps = ['manage_options' => true];
+        self::$userId = 0;
         self::$nonceValid = true;
         self::$isAdmin = false;
         self::$viewableTypes = ['post', 'page', 'attachment', 'product'];
@@ -777,6 +779,11 @@ function plugin_basename(string $file): string
 function is_admin(): bool
 {
     return WpStubs::$isAdmin;
+}
+
+function get_current_user_id(): int
+{
+    return WpStubs::$userId;
 }
 
 function current_user_can(string $capability): bool

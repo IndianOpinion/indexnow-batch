@@ -15,6 +15,12 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- WP-CLI: with `--user`, the commands that change state (`flush`
+  without `--dry-run`, `pause`, `resume`, `queue add`, `queue remove`,
+  `queue clear`, `key verify`, `key rotate`, `key write-file`,
+  `key remove-file`) now require `manage_options` and exit 1 without
+  changing anything otherwise. Before, `--user=<subscriber>` could
+  rotate the key. WP-CLI without `--user` is unchanged (#20).
 - Multisite: queue rows of a deleted site are now removed when the plugin
   was not loaded in the deleting request (active on that subsite but not
   network active, must-use or active on the main site). Any site where the

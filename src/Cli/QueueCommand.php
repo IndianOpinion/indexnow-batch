@@ -91,6 +91,7 @@ final class QueueCommand
      */
     public function add(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow queue add');
         $this->requireSchema();
         if ($args === []) {
             \WP_CLI::error('Give at least one URL or post ID.');
@@ -133,6 +134,7 @@ final class QueueCommand
      */
     public function remove(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow queue remove');
         $this->requireSchema();
         if ($args === []) {
             \WP_CLI::error('Give at least one URL.');
@@ -155,6 +157,7 @@ final class QueueCommand
      */
     public function clear(array $args, array $assoc): void
     {
+        Access::requireCapability('indexnow queue clear');
         $this->requireSchema();
         \WP_CLI::confirm('Remove every pending row?', $assoc);
         $removed = $this->plugin->repo()->clearPending();
