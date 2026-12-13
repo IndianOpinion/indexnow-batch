@@ -36,6 +36,7 @@ final class KeyCommand
      */
     public function show(array $args, array $assoc): void
     {
+        Output::noArguments('indexnow key show', $args, $assoc);
         \WP_CLI::line($this->usableKey());
     }
 
@@ -47,6 +48,7 @@ final class KeyCommand
      */
     public function verify(array $args, array $assoc): void
     {
+        Output::noArguments('indexnow key verify', $args, $assoc);
         $key = $this->usableKey();
         $url = $this->plugin->rules()->keyLocation($key);
         $verifier = $this->plugin->verifier();
@@ -101,6 +103,7 @@ final class KeyCommand
      */
     public function write_file(array $args, array $assoc): void
     {
+        Output::noArguments('indexnow key write-file', $args, $assoc);
         $key = $this->usableKey();
         $file = $this->plugin->physicalKeyFile();
         try {
@@ -129,6 +132,7 @@ final class KeyCommand
      */
     public function remove_file(array $args, array $assoc): void
     {
+        Output::noArguments('indexnow key remove-file', $args, $assoc);
         $file = $this->plugin->physicalKeyFile();
         if ($file->marker() === null) {
             \WP_CLI::warning('The plugin has not written a key file; nothing to remove.');

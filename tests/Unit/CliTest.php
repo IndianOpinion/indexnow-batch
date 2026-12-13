@@ -170,6 +170,60 @@ final class CliTest extends TestCase
         $this->assertFalse(get_option(Options::PAUSE));
     }
 
+    public function testResumeDryRunIsRefusedAndThePauseStays(): void
+    {
+        $this->assertSame(0, $this->exitCode(fn () => $this->root()->pause([], ['for' => '3600'])));
+        $until = get_option(Options::PAUSE);
+        \WP_CLI::reset();
+        $this->assertSame(1, $this->exitCode(fn () => $this->root()->resume([], ['dry-run' => true])));
+        $this->assertStringContainsString('unknown: --dry-run', \WP_CLI::text());
+        $this->assertSame($until, get_option(Options::PAUSE));
+        $this->assertSame(1, $this->exitCode(fn () => $this->root()->resume(['now'], [])));
+        $this->assertSame($until, get_option(Options::PAUSE));
+    }
+
+    public function testRemoveFileDryRunIsRefusedAndTheFileStays(): void
+    {
+        $dir = sys_get_temp_dir() . '/inb-cli-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $this->plugin->useKeyFileDirectory($dir);
+        $key = $this->plugin->keys()->key();
+        $this->assertSame(0, $this->exitCode(fn () => $this->key()->write_file([], [])));
+        $this->assertSame(1, $this->exitCode(fn () => $this->key()->remove_file([], ['dry-run' => true])));
+        $this->assertFileExists($dir . '/' . $key . '.txt');
+        $this->assertNotNull($this->plugin->physicalKeyFile()->marker());
+        $this->assertSame(1, $this->exitCode(fn () => $this->key()->write_file([], ['force' => true])));
+        $this->assertSame(0, $this->exitCode(fn () => $this->key()->remove_file([], [])));
+        rmdir($dir);
+    }
+
+    /**
+     * WP-CLI checks arguments only against a docblock synopsis. Every
+     * subcommand without one must refuse unknown flags itself.
+     */
+    public function testEverySubcommandWithoutASynopsisRefusesUnknownFlags(): void
+    {
+        $checked = 0;
+        foreach ([$this->root(), $this->queue(), $this->key()] as $command) {
+            foreach ((new \ReflectionClass($command))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->isConstructor() || $method->isStatic()) {
+                    continue;
+                }
+                $doc = (string) $method->getDocComment();
+                if (preg_match('/##\s+OPTIONS\s*\n(\s*\*\s*\n)*\s*\*\s*[\[<]/', $doc) === 1) {
+                    continue;
+                }
+                \WP_CLI::reset();
+                $name = $method->getName();
+                $code = $this->exitCode(fn () => $command->$name([], ['dry-run' => true]));
+                $this->assertSame(1, $code, $method->class . '::' . $name . ' accepted an unknown flag');
+                $this->assertStringContainsString('takes no options', \WP_CLI::text());
+                $checked++;
+            }
+        }
+        $this->assertSame(5, $checked, 'resume, key show, verify, write-file and remove-file');
+    }
+
     public function testQueueCommandsRefuseWithoutTheTable(): void
     {
         delete_option(Options::SCHEMA);
