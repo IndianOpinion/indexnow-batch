@@ -136,6 +136,6 @@ final class KeyCommand
             return;
         }
         $removed = $file->remove();
-        \WP_CLI::success($removed ? 'Key file removed.' : 'Marker cleared; the file was missing or changed and was left alone.');
+        \WP_CLI::success($removed ? 'Key file removed.' : 'Marker cleared; the file was missing, changed or not a key file in the key directory, and was left alone.');
     }
 }

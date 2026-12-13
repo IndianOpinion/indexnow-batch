@@ -12,25 +12,29 @@ use WpStubs;
 
 final class KeyTest extends TestCase
 {
-    private string $dir = '';
+    /** @var list<string> */
+    private array $dirs = [];
 
     protected function tearDown(): void
     {
-        if ($this->dir !== '' && is_dir($this->dir)) {
-            foreach (glob($this->dir . '/*') ?: [] as $file) {
-                unlink($file);
+        foreach ($this->dirs as $dir) {
+            if (is_dir($dir)) {
+                foreach (glob($dir . '/*') ?: [] as $file) {
+                    unlink($file);
+                }
+                rmdir($dir);
             }
-            rmdir($this->dir);
         }
         parent::tearDown();
     }
 
     private function tempDir(): string
     {
-        $this->dir = sys_get_temp_dir() . '/inb-' . bin2hex(random_bytes(4));
-        mkdir($this->dir);
+        $dir = sys_get_temp_dir() . '/inb-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $this->dirs[] = $dir;
 
-        return $this->dir;
+        return $dir;
     }
 
     public function testT1GeneratesAndKeepsA32HexKey(): void
@@ -145,6 +149,80 @@ final class KeyTest extends TestCase
         file_put_contents($dir . '/' . $new . '.txt', 'someone else');
         $this->expectException(\RuntimeException::class);
         $file->write($new);
+    }
+
+    public function testRemoveLeavesAFileOutsideTheKeyDirectoryAlone(): void
+    {
+        $dir = $this->tempDir();
+        $outside = $this->tempDir();
+        $this->plugin->useKeyFileDirectory($dir);
+        $file = $this->plugin->physicalKeyFile();
+
+        // The reported case: a short marker key and an arbitrary file name.
+        file_put_contents($outside . '/indexnow-canary.txt', "CANARY\n");
+        update_option(Options::KEY_FILE, ['path' => $outside . '/indexnow-canary.txt', 'key' => 'CANARY'], false);
+        $this->assertFalse($file->remove());
+        $this->assertFileExists($outside . '/indexnow-canary.txt');
+        $this->assertNull($file->marker(), 'a bad marker is cleared');
+
+        // A key-shaped file in another directory.
+        $key = 'abcdef0123456789abcdef0123456789';
+        file_put_contents($outside . '/' . $key . '.txt', $key);
+        update_option(Options::KEY_FILE, ['path' => $outside . '/' . $key . '.txt', 'key' => $key], false);
+        $this->assertFalse($file->remove());
+        $this->assertFileExists($outside . '/' . $key . '.txt');
+
+        // A path that climbs out of the key directory.
+        update_option(Options::KEY_FILE, ['path' => $dir . '/../' . basename($outside) . '/' . $key . '.txt', 'key' => $key], false);
+        $this->assertFalse($file->remove());
+        $this->assertFileExists($outside . '/' . $key . '.txt');
+
+        // A file in the key directory that is not named after the key.
+        file_put_contents($dir . '/robots.txt', $key);
+        update_option(Options::KEY_FILE, ['path' => $dir . '/robots.txt', 'key' => $key], false);
+        $this->assertFalse($file->remove());
+        $this->assertFileExists($dir . '/robots.txt');
+    }
+
+    public function testRotationWithATamperedMarkerLeavesTheMarkedFileAlone(): void
+    {
+        $dir = $this->tempDir();
+        $outside = $this->tempDir();
+        $this->plugin->useKeyFileDirectory($dir);
+        $old = $this->plugin->keys()->key();
+        file_put_contents($outside . '/' . $old . '.txt', $old);
+        update_option(Options::KEY_FILE, ['path' => $outside . '/' . $old . '.txt', 'key' => $old], false);
+
+        $new = $this->plugin->rotateKey();
+        $this->assertFileExists($outside . '/' . $old . '.txt');
+        $this->assertSame($new, file_get_contents($dir . '/' . $new . '.txt'));
+    }
+
+    public function testRemoveTakesTheKeyFileWhenTheDirectoryIsWrittenAnotherWay(): void
+    {
+        $dir = $this->tempDir();
+        $this->plugin->useKeyFileDirectory($dir);
+        $key = $this->plugin->keys()->key();
+        $file = $this->plugin->physicalKeyFile();
+        $file->write($key);
+        update_option(Options::KEY_FILE, ['path' => $dir . '/./' . $key . '.txt', 'key' => $key], false);
+        $this->assertTrue($file->remove());
+        $this->assertFileDoesNotExist($dir . '/' . $key . '.txt');
+    }
+
+    public function testRemoveWithoutADirectoryChecksTheKeyAndFileName(): void
+    {
+        $dir = $this->tempDir();
+        $key = 'abcdef0123456789abcdef0123456789';
+        file_put_contents($dir . '/note.txt', $key);
+        update_option(Options::KEY_FILE, ['path' => $dir . '/note.txt', 'key' => $key], false);
+        $this->assertFalse((new PhysicalKeyFile(''))->remove());
+        $this->assertFileExists($dir . '/note.txt');
+
+        file_put_contents($dir . '/' . $key . '.txt', $key);
+        update_option(Options::KEY_FILE, ['path' => $dir . '/' . $key . '.txt', 'key' => $key], false);
+        $this->assertTrue((new PhysicalKeyFile(''))->remove());
+        $this->assertFileDoesNotExist($dir . '/' . $key . '.txt');
     }
 
     public function testT9WrongBodyHolds(): void
